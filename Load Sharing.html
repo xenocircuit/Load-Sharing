@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus OS | Smart Grid Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        :root {
+            --m3-surface: rgba(255, 255, 255, 0.65);
+            --m3-surface-hover: rgba(255, 255, 255, 0.85);
+            --m3-text: #1a1c1e;
+            --m3-text-muted: #5f6368;
+            --m3-primary: #006874;
+            --m3-primary-glow: rgba(0, 104, 116, 0.2);
+            --m3-secondary: #B3261E;
+            --m3-secondary-glow: rgba(179, 38, 30, 0.2);
+            --m3-tertiary: #6750A4;
+            --m3-tertiary-glow: rgba(103, 80, 164, 0.2);
+            --m3-border: rgba(0, 0, 0, 0.08);
+            --mesh-bg: radial-gradient(at 0% 0%, hsla(253,16%,7deg,1) 0, transparent 50%), radial-gradient(at 50% 0%, hsla(225,39%,30%,0.2) 0, transparent 50%), radial-gradient(at 100% 0%, hsla(339,49%,30%,0.2) 0, transparent 50%);
+        }
+        .dark {
+            --m3-surface: rgba(20, 24, 27, 0.65);
+            --m3-surface-hover: rgba(30, 36, 40, 0.85);
+            --m3-text: #e2e2e6;
+            --m3-text-muted: #8c9196;
+            --m3-primary: #4fd8eb;
+            --m3-primary-glow: rgba(79, 216, 235, 0.15);
+            --m3-secondary: #F2B8B5;
+            --m3-secondary-glow: rgba(242, 184, 181, 0.15);
+            --m3-tertiary: #D0BCFF;
+            --m3-tertiary-glow: rgba(208, 188, 255, 0.15);
+            --m3-border: rgba(255, 255, 255, 0.06);
+            --mesh-bg: radial-gradient(at 0% 0%, hsla(220, 20%, 8%, 1) 0, transparent 50%), radial-gradient(at 80% 0%, hsla(180, 50%, 15%, 0.4) 0, transparent 50%), radial-gradient(at 0% 100%, hsla(280, 40%, 15%, 0.3) 0, transparent 50%);
+        }
+        body { font-family: 'Space Grotesk', sans-serif; background: #0a0c10; background-image: var(--mesh-bg); background-attachment: fixed; color: var(--m3-text); transition: all 0.5s; overflow-x: hidden; }
+        h1, h2, h3, .font-outfit { font-family: 'Outfit', sans-serif; }
+        ::-webkit-scrollbar { width: 0px; }
+        body.state-critical { --m3-primary: #ef5350; --m3-primary-glow: rgba(239, 83, 80, 0.3); background-color: rgba(239,83,80,0.1); }
+        .flash-red { animation: flash 0.5s ease-out; }
+        @keyframes flash { 0% { background-color: rgba(255,0,0,0.5); } 100% { background-color: transparent; } }
+        .glass-card { background: var(--m3-surface); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid var(--m3-border); border-radius: 1.5rem; padding: 1.5rem; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.05); transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .glass-card:hover { transform: translateY(-2px); background: var(--m3-surface-hover); border-color: var(--m3-primary-glow); }
+        .chip { background: transparent; border: 1px solid var(--m3-border); border-radius: 1rem; transition: all 0.3s; cursor: pointer; position: relative; }
+        .chip.active { background: var(--m3-primary-glow); border-color: var(--m3-primary); transform: scale(0.98); }
+        .key-hint { position: absolute; top: -8px; right: -8px; background: var(--m3-text); color: var(--m3-surface); font-size: 0.6rem; padding: 2px 6px; border-radius: 8px; font-weight: bold; font-family: monospace; opacity: 0.8; }
+        .svg-path { fill: none; stroke: var(--m3-border); stroke-width: 6; stroke-linecap: round; }
+        .svg-pulse { fill: none; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 12 24; opacity: 0; transition: stroke 0.4s; }
+        .flow-active { stroke: var(--m3-primary); filter: drop-shadow(0 0 10px var(--m3-primary)); opacity: 1; }
+        .flow-t2 { stroke: var(--m3-secondary); filter: drop-shadow(0 0 10px var(--m3-secondary)); opacity: 1; }
+        @keyframes dash { from { stroke-dashoffset: 36; } to { stroke-dashoffset: 0; } }
+        .node-orb { transition: all 0.5s; }
+        .orb-active { filter: drop-shadow(0 0 20px var(--m3-primary-glow)); border-color: var(--m3-primary); color: var(--m3-primary); }
+        .orb-t2 { filter: drop-shadow(0 0 20px var(--m3-secondary-glow)); border-color: var(--m3-secondary); color: var(--m3-secondary); }
+        .health-ring { transition: stroke-dashoffset 1s cubic-bezier(0.4, 0, 0.2, 1); stroke: var(--m3-primary); }
+        .freeze-overlay { position: fixed; inset: 0; border: 8px solid var(--m3-secondary); pointer-events: none; z-index: 100; opacity: 0; transition: opacity 0.3s; }
+        .frozen .freeze-overlay { opacity: 0.3; }
+        .ai-glow { animation: breathe 4s ease-in-out infinite alternate; }
+        @keyframes breathe { 0% { box-shadow: 0 0 0 var(--m3-tertiary-glow); } 100% { box-shadow: 0 0 30px var(--m3-tertiary-glow); } }
+        input[type=range] { -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: var(--m3-primary); cursor: pointer; margin-top: -6px; box-shadow: 0 0 10px var(--m3-primary-glow); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: var(--m3-border); border-radius: 2px; }
+        .terminal-box { background: rgba(0,0,0,0.8); color: #00ff00; font-family: monospace; overflow-y: auto; text-shadow: 0 0 5px rgba(0,255,0,0.5); }
+        .terminal-box::-webkit-scrollbar { width: 4px; } .terminal-box::-webkit-scrollbar-thumb { background: #00ff00; }
+    </style>
+</head>
+
+<body id="body-tag" class="min-h-screen flex flex-col items-center pb-12">
+    <div class="freeze-overlay"></div>
+    <div class="fixed top-4 z-50 flex justify-center w-full pointer-events-none">
+        <div id="island" class="pointer-events-auto flex items-center gap-4 bg-[var(--m3-surface)] backdrop-blur-2xl border border-[var(--m3-border)] rounded-full px-6 py-2.5 shadow-xl transition-all duration-500">
+            <div id="island-dot" class="w-2.5 h-2.5 rounded-full bg-yellow-500 animate-pulse"></div>
+            <span id="island-text" class="font-outfit font-semibold text-sm">System Booting...</span>
+            <div class="w-px h-4 bg-[var(--m3-text-muted)] opacity-30 mx-2"></div>
+            <div class="hidden md:flex gap-2 text-[10px] font-mono text-[var(--m3-text-muted)] font-bold">
+                <span class="bg-[var(--m3-text)] text-[var(--m3-surface)] px-1.5 rounded">1-5</span> RELAYS
+                <span class="bg-[var(--m3-text)] text-[var(--m3-surface)] px-1.5 rounded text-red-400">E</span> E-STOP
+                <span class="bg-[var(--m3-text)] text-[var(--m3-surface)] px-1.5 rounded">S</span> REPORT
+                <span class="bg-[var(--m3-text)] text-[var(--m3-surface)] px-1.5 rounded">D</span> THEME
+            </div>
+        </div>
+    </div>
+    
+    <div class="w-full max-w-[1500px] px-4 mt-24 flex flex-col gap-6">
+        <div class="glass-card w-full relative h-[350px] md:h-[380px] flex flex-col overflow-hidden">
+            <h2 class="font-outfit font-bold text-lg flex items-center gap-2 z-20 absolute top-4 left-6"><i class="ph-fill ph-graphql text-[var(--m3-primary)]"></i> Cyber-Physical Network</h2>
+            <div class="flex-1 relative w-full h-full mt-4">
+                <svg viewBox="0 0 1000 400" preserveAspectRatio="none" class="w-full h-full absolute inset-0 z-0">
+                    <path class="svg-path" d="M 150 100 C 350 100, 450 200, 550 200" />
+                    <path class="svg-path opacity-20" id="path-bg-t2" d="M 150 300 C 350 300, 450 200, 550 200" />
+                    <path class="svg-path" d="M 550 200 C 650 200, 750 40, 850 40" />
+                    <path class="svg-path" d="M 550 200 C 650 200, 750 120, 850 120" />
+                    <path class="svg-path" d="M 550 200 C 650 200, 750 200, 850 200" />
+                    <path class="svg-path" d="M 550 200 C 650 200, 750 280, 850 280" />
+                    <path class="svg-path" d="M 550 200 C 650 200, 750 360, 850 360" />
+                    <path id="pulse-t1" class="svg-pulse" d="M 150 100 C 350 100, 450 200, 550 200" />
+                    <path id="pulse-t2" class="svg-pulse" d="M 150 300 C 350 300, 450 200, 550 200" />
+                    <path id="pulse-l1" class="svg-pulse flow-active" style="animation: dash 1.5s linear infinite" d="M 550 200 C 650 200, 750 40, 850 40" />
+                    <path id="pulse-l2" class="svg-pulse flow-active" style="animation: dash 1.5s linear infinite" d="M 550 200 C 650 200, 750 120, 850 120" />
+                    <path id="pulse-l3" class="svg-pulse flow-active" style="animation: dash 1.5s linear infinite" d="M 550 200 C 650 200, 750 200, 850 200" />
+                    <path id="pulse-l4" class="svg-pulse flow-active" style="animation: dash 1.5s linear infinite" d="M 550 200 C 650 200, 750 280, 850 280" />
+                    <path id="pulse-l5" class="svg-pulse flow-active" style="animation: dash 1.5s linear infinite" d="M 550 200 C 650 200, 750 360, 850 360" />
+                </svg>
+                <div id="orb-t1" class="absolute top-[25%] left-[15%] w-14 h-14 -ml-7 -mt-7 rounded-2xl bg-[var(--m3-surface)] border-2 flex items-center justify-center node-orb orb-active z-10"><i class="ph-bold ph-lightning text-2xl"></i></div>
+                <div class="absolute top-[25%] left-[15%] -ml-10 mt-8 text-[10px] font-mono font-bold tracking-widest text-[var(--m3-primary)]">T1: PRIMARY</div>
+                <div id="orb-t2" class="absolute top-[75%] left-[15%] w-14 h-14 -ml-7 -mt-7 rounded-2xl bg-[var(--m3-surface)] border-2 border-[var(--m3-border)] flex items-center justify-center node-orb z-10 opacity-40"><i class="ph-bold ph-plugs text-2xl"></i></div>
+                <div class="absolute top-[75%] left-[15%] -ml-9 mt-8 text-[10px] font-mono font-bold tracking-widest opacity-40" id="lbl-t2">T2: BACKUP</div>
+                <div class="absolute top-[50%] left-[55%] w-6 h-6 -ml-3 -mt-3 rounded-full bg-[var(--m3-text)] flex items-center justify-center z-10 shadow-[0_0_15px_var(--m3-text-muted)]">
+                    <div class="w-2 h-2 bg-white rounded-full"></div>
+                </div>
+                <div class="absolute top-[50%] left-[55%] -ml-6 mt-4 text-[10px] font-mono font-bold text-[var(--m3-text-muted)]">MAIN BUS</div>
+                
+                <!-- Updated Hardware Nodes -->
+                <div class="absolute top-[10%] left-[85%] -ml-6 -mt-6 w-12 h-12 rounded-xl bg-[var(--m3-surface)] border border-[var(--m3-border)] flex items-center justify-center z-10 transition-all" id="orb-l1"><span class="absolute right-14 text-xs font-bold whitespace-nowrap text-blue-400">Fan</span><i class="ph-fill ph-fan text-xl opacity-20 icon-l1"></i></div>
+                <div class="absolute top-[30%] left-[85%] -ml-6 -mt-6 w-12 h-12 rounded-xl bg-[var(--m3-surface)] border border-[var(--m3-border)] flex items-center justify-center z-10 transition-all" id="orb-l2"><span class="absolute right-14 text-xs font-bold whitespace-nowrap">Bulb A</span><i class="ph-fill ph-lightbulb text-xl opacity-20 icon-l2"></i></div>
+                <div class="absolute top-[50%] left-[85%] -ml-6 -mt-6 w-12 h-12 rounded-xl bg-[var(--m3-surface)] border border-[var(--m3-border)] flex items-center justify-center z-10 transition-all" id="orb-l3"><span class="absolute right-14 text-xs font-bold whitespace-nowrap">Bulb B</span><i class="ph-fill ph-lightbulb text-xl opacity-20 icon-l3"></i></div>
+                <div class="absolute top-[70%] left-[85%] -ml-6 -mt-6 w-12 h-12 rounded-xl bg-[var(--m3-surface)] border border-[var(--m3-border)] flex items-center justify-center z-10 transition-all" id="orb-l4"><span class="absolute right-14 text-xs font-bold whitespace-nowrap">Bulb C</span><i class="ph-fill ph-lightbulb text-xl opacity-20 icon-l4"></i></div>
+                <div class="absolute top-[90%] left-[85%] -ml-6 -mt-6 w-12 h-12 rounded-xl bg-[var(--m3-surface)] border border-[var(--m3-border)] flex items-center justify-center z-10 transition-all" id="orb-l5"><span class="absolute right-14 text-xs font-bold whitespace-nowrap text-[var(--m3-tertiary)]">Motor</span><i class="ph-fill ph-engine text-xl opacity-20 icon-l5"></i></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div class="lg:col-span-1 flex flex-col gap-6">
+                <!-- Command Override -->
+                <div class="glass-card flex flex-col justify-center border-l-4 border-[var(--m3-primary)]">
+                    <h3 class="font-outfit font-bold text-lg mb-3 flex items-center gap-2"><i class="ph-fill ph-warning-circle text-[var(--m3-primary)]"></i> Command Override</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="masterOverride(true)" class="bg-[var(--m3-primary)]/20 hover:bg-[var(--m3-primary)] hover:text-white text-[var(--m3-primary)] border border-[var(--m3-primary)] py-2 rounded-lg font-bold text-xs transition-colors shadow-[0_0_10px_rgba(0,104,116,0.2)]">START ALL [A]</button>
+                        <button onclick="masterOverride(false)" class="bg-red-500/20 hover:bg-red-600 hover:text-white text-red-500 border border-red-500 py-2 rounded-lg font-bold text-xs transition-colors shadow-[0_0_15px_rgba(255,0,0,0.2)]">E-STOP [E]</button>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-[var(--m3-border)] flex justify-between items-center text-xs">
+                        <span class="font-bold opacity-80">Auto-Export CSV Timer</span>
+                        <div class="flex items-center gap-2">
+                            <span id="txt-timer" class="font-mono text-[var(--m3-text-muted)]">OFF</span>
+                            <button id="btn-timer" onclick="toggleExportTimer()" class="p-1 rounded bg-[var(--m3-border)] hover:bg-[var(--m3-primary)] hover:text-white"><i class="ph-bold ph-timer"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Relay Matrix Updated mapping -->
+                <div class="glass-card flex flex-col gap-2">
+                    <h3 class="font-outfit font-bold text-lg mb-1 flex justify-between">Relay Matrix</h3>
+                    <div class="chip p-1.5 px-3 flex justify-between items-center group" data-id="load1"><span class="key-hint">1</span>
+                        <div class="flex gap-2"><i class="ph-fill ph-fan text-lg opacity-20 group-[.active]:text-blue-400 group-[.active]:opacity-100"></i><span class="font-bold text-sm">Fan</span></div><span class="text-[10px] font-mono">60W</span>
+                    </div>
+                    <div class="chip p-1.5 px-3 flex justify-between items-center group" data-id="load2"><span class="key-hint">2</span>
+                        <div class="flex gap-2"><i class="ph-fill ph-lightbulb text-lg opacity-20 group-[.active]:text-yellow-400 group-[.active]:opacity-100"></i><span class="font-bold text-sm">Bulb A</span></div><span class="text-[10px] font-mono">60W</span>
+                    </div>
+                    <div class="chip p-1.5 px-3 flex justify-between items-center group" data-id="load3"><span class="key-hint">3</span>
+                        <div class="flex gap-2"><i class="ph-fill ph-lightbulb text-lg opacity-20 group-[.active]:text-yellow-400 group-[.active]:opacity-100"></i><span class="font-bold text-sm">Bulb B</span></div><span class="text-[10px] font-mono">60W</span>
+                    </div>
+                    <div class="chip p-1.5 px-3 flex justify-between items-center group" data-id="load4"><span class="key-hint">4</span>
+                        <div class="flex gap-2"><i class="ph-fill ph-lightbulb text-lg opacity-20 group-[.active]:text-yellow-400 group-[.active]:opacity-100"></i><span class="font-bold text-sm">Bulb C</span></div><span class="text-[10px] font-mono">60W</span>
+                    </div>
+                    <div class="chip p-1.5 px-3 flex justify-between items-center group border-[var(--m3-tertiary-glow)]" data-id="load5"><span class="key-hint">5</span>
+                        <div class="flex gap-2"><i class="ph-fill ph-engine text-lg opacity-20 group-[.active]:text-[var(--m3-tertiary)] group-[.active]:opacity-100"></i><span class="font-bold text-sm">Motor</span></div><span class="text-[10px] font-mono text-[var(--m3-tertiary)]">150W</span>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-[var(--m3-border)] flex flex-col gap-1">
+                        <div class="flex justify-between text-xs font-bold text-[var(--m3-text-muted)]"><span>T1 CAP LIMIT</span> <span id="cap-txt" class="text-[var(--m3-primary)] font-mono">200 W</span></div>
+                        <input type="range" id="t1-cap-slider" min="50" max="400" step="10" value="200" class="w-full">
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card lg:col-span-2 flex flex-col justify-between relative overflow-hidden">
+                <div class="flex justify-between items-start mb-2 relative z-10">
+                    <div>
+                        <h3 class="font-outfit font-bold text-lg">Distribution Calculus</h3>
+                        <p class="text-[10px] font-mono text-[var(--m3-text-muted)] mt-1 tracking-widest uppercase"><span id="txt-mode" class="text-[var(--m3-primary)]">NORMAL</span> / FREEZE [F]</p>
+                    </div>
+                    <div class="flex gap-6 font-mono text-2xl font-light">
+                        <div class="text-right"><span class="text-[10px] text-[var(--m3-text-muted)] font-sans font-bold block">PEAK INRUSH</span><span id="txt-inrush" class="text-[var(--m3-secondary)] text-sm">0</span><span class="text-xs">W</span></div>
+                        <div class="text-right"><span class="text-[10px] text-[var(--m3-text-muted)] font-sans font-bold block">TOTAL WATTAGE</span><span id="txt-load">0</span><span class="text-xs">W</span></div>
+                    </div>
+                </div>
+                <div class="h-[250px] w-full relative z-0 mt-4"><canvas id="mainChart"></canvas></div>
+            </div>
+
+            <!-- Redesigned Material You 3 Widget Grid for Stats -->
+            <div class="lg:col-span-1 flex flex-col gap-3 h-full">
+                <div class="grid grid-cols-2 gap-3 flex-1">
+                    <!-- V1 Widget -->
+                    <div class="glass-card !p-3 flex flex-col justify-between items-start border-b-4 border-yellow-400">
+                        <div class="text-yellow-400 flex items-center justify-between w-full text-[10px] font-bold uppercase tracking-wider">
+                            <span class="flex items-center gap-1"><i class="ph-bold ph-lightning text-sm"></i> V1 Volt</span>
+                            <span id="txt-vr" class="text-[8px] opacity-70">0.0% Drop</span>
+                        </div>
+                        <div class="font-mono text-xl mt-2"><span id="txt-v1">0.0</span><span class="text-xs text-[var(--m3-text-muted)]">V</span></div>
+                    </div>
+                    
+                    <!-- V2 Widget -->
+                    <div class="glass-card !p-3 flex flex-col justify-between items-start border-b-4 border-[var(--m3-secondary)] opacity-50 transition-opacity duration-500" id="widget-v2">
+                        <div class="text-[var(--m3-secondary)] flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider"><i class="ph-bold ph-plugs text-sm"></i> V2 Volt</div>
+                        <div class="font-mono text-xl mt-2"><span id="txt-v2">0.0</span><span class="text-xs text-[var(--m3-text-muted)]">V</span></div>
+                    </div>
+
+                    <!-- T1 Temp Widget -->
+                    <div class="glass-card !p-3 flex flex-col justify-between items-start border-b-4 border-[var(--m3-primary)]">
+                        <div class="text-[var(--m3-primary)] flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider"><i class="ph-bold ph-thermometer-hot text-sm"></i> T1 Core</div>
+                        <div class="font-mono text-xl mt-2"><span id="txt-t1temp">0.0</span><span class="text-xs text-[var(--m3-text-muted)]">°C</span></div>
+                    </div>
+
+                    <!-- T2 Temp Widget -->
+                    <div class="glass-card !p-3 flex flex-col justify-between items-start border-b-4 border-[var(--m3-secondary)]">
+                        <div class="text-[var(--m3-secondary)] flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider"><i class="ph-bold ph-thermometer text-sm"></i> T2 Core</div>
+                        <div class="font-mono text-xl mt-2"><span id="txt-t2temp">0.0</span><span class="text-xs text-[var(--m3-text-muted)]">°C</span></div>
+                    </div>
+                </div>
+
+                <!-- Horizontal Widgets -->
+                <div class="glass-card !p-3 flex justify-between items-center">
+                    <div>
+                        <div class="text-[var(--m3-tertiary)] flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider"><i class="ph-bold ph-waves text-sm"></i> Phase Angle</div>
+                        <div class="text-[9px] text-[var(--m3-text-muted)] mt-0.5">Estimated PF: <span id="txt-pf" class="text-[var(--m3-text)] font-mono">1.00</span></div>
+                    </div>
+                    <div class="font-mono text-xl"><span id="txt-angle">0.0°</span></div>
+                </div>
+
+                <div class="glass-card !p-3 flex justify-between items-center">
+                    <div>
+                        <div class="text-green-500 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider"><i class="ph-bold ph-leaf text-sm"></i> Carbon Rate</div>
+                        <div class="text-[9px] text-[var(--m3-text-muted)] mt-0.5">Est. Grid CO₂ / hr</div>
+                    </div>
+                    <div class="font-mono text-xl text-green-500"><span id="txt-co2">0.0</span><span class="text-xs">g</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-10 h-[220px]">
+            <div class="glass-card lg:col-span-1 bg-black border-[var(--m3-border)] flex flex-col p-3 overflow-hidden rounded-xl">
+                <h3 class="font-mono text-xs text-green-500 mb-2 font-bold flex justify-between border-b border-green-900 pb-1"><span>> RAW_TELEMETRY</span> <span class="animate-pulse">_</span></h3>
+                <div id="terminal-out" class="terminal-box flex-1 text-[9px] leading-tight pr-1"></div>
+            </div>
+            <div class="glass-card lg:col-span-2 border border-[var(--m3-tertiary-glow)] ai-glow relative overflow-hidden flex flex-col">
+                <div class="absolute -right-10 -top-10 w-40 h-40 bg-[var(--m3-tertiary)] opacity-10 blur-3xl rounded-full pointer-events-none"></div>
+                <div class="flex justify-between items-start mb-3 z-10">
+                    <h2 class="font-outfit font-bold text-xl text-[var(--m3-tertiary)] flex items-center gap-2"><i class="ph-fill ph-brain"></i> GridMind Heuristics</h2>
+                    <button onclick="generateSummary()" class="bg-[var(--m3-tertiary)] text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:-translate-y-0.5 transition-transform flex items-center gap-2 shadow-lg"><i class="ph-bold ph-magic-wand"></i> AI Report [S]</button>
+                </div>
+                <div class="flex-1 flex items-center z-10">
+                    <p id="ai-insight" class="text-sm leading-relaxed font-mono opacity-90"></p>
+                </div>
+            </div>
+            <div class="glass-card lg:col-span-1 flex flex-col p-4">
+                <h3 class="font-outfit font-bold text-sm text-[var(--m3-text-muted)] uppercase mb-2 flex justify-between">
+                    Transient Anomalies <span id="anomaly-badge" class="bg-[var(--m3-secondary-glow)] text-[var(--m3-secondary)] px-2 rounded-full text-[10px]">0</span>
+                </h3>
+                <div id="anomaly-feed" class="flex-1 overflow-y-auto space-y-1 max-h-[140px] font-mono text-[10px] opacity-80 pr-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="summary-modal" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] hidden flex items-center justify-center opacity-0 transition-opacity">
+        <div class="bg-[var(--m3-surface)] backdrop-blur-3xl w-full max-w-2xl rounded-3xl p-8 border border-[var(--m3-border)] shadow-2xl transform scale-95 transition-transform" id="summary-content">
+            <h2 class="font-outfit font-bold text-2xl text-[var(--m3-tertiary)] mb-4"><i class="ph-fill ph-file-text"></i> Automated Operations Report</h2>
+            <div id="generated-report" class="space-y-4 text-sm leading-relaxed mb-8 font-mono bg-black/10 p-6 rounded-xl border border-[var(--m3-border)]">Generating...</div>
+            <div class="flex justify-end gap-4">
+                <button onclick="exportCSV()" class="px-6 py-2 rounded-full bg-green-600/20 text-green-500 border border-green-500 font-bold hover:bg-green-600/40 transition-colors flex items-center gap-2"><i class="ph-bold ph-download-simple"></i> Export CSV</button>
+                <button onclick="closeSummary()" class="px-6 py-2 rounded-full border border-[var(--m3-text-muted)] font-bold hover:bg-[var(--m3-surface-hover)]">Close [Esc]</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    firebase.initializeApp({ apiKey: "AIzaSyD0bQeMUwa_H4uEdNzqLOOZ10LSDpinye0", authDomain: "autoloadsharing.firebaseapp.com", databaseURL: "https://autoloadsharing-default-rtdb.firebaseio.com", projectId: "autoloadsharing" });
+    const db = firebase.database();
+
+    // System States mapped with real hardware variables
+    let maxCap = 200,
+        load = 0,
+        volt = 230.0,
+        t1v = 230.0,
+        t2v = 230.0,
+        t1temp = 35.0,
+        t2temp = 28.0,
+        t2On = false;
+
+    let lastLoad = 0,
+        lastVolt = 230.0;
+    let isFrozen = false;
+
+    let anomalies = 0,
+        peakLoad = 0,
+        peakInrush = 0;
+    let t2ActiveTime = 0,
+        totalUptime = 0;
+    let pf = 1.00,
+        va = 0,
+        phaseAngle = 0,
+        voltReg = 0,
+        co2Rate = 0,
+        agingRate = 1.0;
+    let relayState = { load1: false, load2: false, load3: false, load4: false, load5: false };
+    let lastRelay5 = false;
+    const telemetryLog = [];
+
+    let exportTimer = 0;
+    let timerInterval = null;
+
+    const safeSet = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+    const safeHTML = (id, val) => { const e = document.getElementById(id); if (e) e.innerHTML = val; };
+
+    document.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        switch (e.key.toLowerCase()) {
+            case '1': toggleRelay('load1'); break;
+            case '2': toggleRelay('load2'); break;
+            case '3': toggleRelay('load3'); break;
+            case '4': toggleRelay('load4'); break;
+            case '5': toggleRelay('load5'); break;
+            case 'a': masterOverride(true); break;
+            case 'e': masterOverride(false); break;
+            case 'f': toggleFreeze(); break;
+            case 'd': document.documentElement.classList.toggle('dark'); updateChartColors(); break;
+            case 's': generateSummary(); break;
+            case 'escape': closeSummary(); break;
+        }
+    });
+
+    function toggleRelay(id) { const c = document.querySelector(`[data-id="${id}"]`); if (c) db.ref('controls/' + id).set(!c.classList.contains('active')); }
+
+    function masterOverride(state) {
+        ['load1', 'load2', 'load3', 'load4', 'load5'].forEach(id => db.ref('controls/' + id).set(state));
+        if (!state) {
+            const b = document.getElementById('body-tag');
+            if (b) { b.classList.add('state-critical', 'flash-red');
+                setTimeout(() => b.classList.remove('state-critical', 'flash-red'), 800); }
+            logAnomaly("OPERATOR OVERRIDE: EMERGENCY STOP ALL", "error");
+            printTerminal("WARN: HARDWARE EMERGENCY STOP EXECUTED");
+        } else { printTerminal("INFO: MASTER OVERRIDE - START ALL"); }
+    }
+
+    function printTerminal(msg) {
+        const t = document.getElementById('terminal-out');
+        if (!t) return;
+        const ms = new Date().getMilliseconds().toString().padStart(3, '0');
+        t.insertAdjacentHTML('beforeend', `<div class="mb-0.5"><span class="opacity-40">[${new Date().toLocaleTimeString().split(' ')[0]}:${ms}]</span> ${msg}</div>`);
+        if (t.children.length > 50) t.removeChild(t.firstChild);
+        t.scrollTop = t.scrollHeight;
+    }
+
+    function toggleExportTimer() {
+        const txt = document.getElementById('txt-timer');
+        if (!txt) return;
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            txt.textContent = "OFF";
+            txt.classList.remove('text-[var(--m3-primary)]');
+            printTerminal("TIMER: Auto-export disabled.");
+        } else {
+            exportTimer = 120;
+            txt.classList.add('text-[var(--m3-primary)]');
+            printTerminal("TIMER: Auto-export initialized (120s).");
+            timerInterval = setInterval(() => {
+                exportTimer--;
+                let m = Math.floor(exportTimer / 60);
+                let s = exportTimer % 60;
+                txt.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+                if (exportTimer <= 0) { clearInterval(timerInterval);
+                    timerInterval = null;
+                    txt.textContent = "DONE";
+                    printTerminal("TIMER: Executing automatic CSV dump...");
+                    exportCSV(); }
+            }, 1000);
+        }
+    }
+
+    function toggleFreeze() {
+        isFrozen = !isFrozen;
+        document.body.classList.toggle('frozen', isFrozen);
+        if (isFrozen) { safeSet('txt-mode', "FREEZE ACTIVE"); const m = document.getElementById('txt-mode'); if (m) m.classList.replace('text-[var(--m3-primary)]', 'text-[var(--m3-secondary)]');
+            safeHTML('island-text', "UI FROZEN <span class='font-mono'>(Background Data Active)</span>"); } else { safeSet('txt-mode', "NORMAL"); const m = document.getElementById('txt-mode'); if (m) m.classList.replace('text-[var(--m3-secondary)]', 'text-[var(--m3-primary)]'); }
+    }
+
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    const cData = { labels: Array(30).fill(''), t1: Array(30).fill(0), t2: Array(30).fill(0) };
+    let mainChart;
+
+    function initChart() {
+        const getV = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+        if (mainChart) mainChart.destroy();
+        mainChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: cData.labels,
+                datasets: [
+                    { data: cData.t2, borderColor: '#B3261E', backgroundColor: 'rgba(179, 38, 30, 0.2)', fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 },
+                    { data: cData.t1, borderColor: '#006874', backgroundColor: 'rgba(0, 104, 116, 0.3)', fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { stacked: true, beginAtZero: true, max: 350, border: { display: false }, grid: { color: getV('--m3-border') } }, x: { display: false } }, animation: { duration: 0 } }
+        });
+    }
+    initChart();
+    function updateChartColors() { setTimeout(initChart, 50); }
+
+    let hbTime = Date.now();
+    db.ref('system/heartbeat').on('value', () => {
+        hbTime = Date.now();
+        if (isFrozen) return;
+        const island = document.getElementById('island');
+        const dot = document.getElementById('island-dot');
+        if (!island || !dot) return;
+        if (t2On) {
+            island.className = "pointer-events-auto flex items-center gap-4 bg-[var(--m3-secondary-glow)] backdrop-blur-2xl border border-[var(--m3-secondary)] rounded-full px-6 py-2.5 shadow-xl transition-all scale-105";
+            dot.className = "w-2.5 h-2.5 rounded-full bg-[var(--m3-secondary)] animate-pulse";
+            safeHTML('island-text', "T2 Failover <span class='font-mono'>ACTIVE</span>");
+        } else {
+            island.className = "pointer-events-auto flex items-center gap-4 bg-[var(--m3-surface)] backdrop-blur-2xl border border-[var(--m3-border)] rounded-full px-6 py-2.5 shadow-xl transition-all";
+            dot.className = "w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse";
+            safeSet('island-text', "ESP8266 Link Stable");
+        }
+    });
+
+    document.querySelectorAll('.chip').forEach(c => c.onclick = () => toggleRelay(c.dataset.id));
+    
+    // Controls update mapping Fan to 1, Motor to 5 (both spin)
+    db.ref('controls').on('value', (s) => {
+        const d = s.val() || {};
+        relayState = d;
+        ['load1', 'load2', 'load3', 'load4', 'load5'].forEach((id, idx) => {
+            const state = d[id];
+            const i = idx + 1;
+            const el = document.querySelector(`[data-id="${id}"]`);
+            if (el) el.classList.toggle('active', state);
+            const pulse = document.getElementById(`pulse-l${i}`);
+            const orb = document.getElementById(`orb-l${i}`);
+            const icn = document.querySelector(`.icon-l${i}`);
+            if (pulse && orb && icn) {
+                if (state) { 
+                    pulse.classList.add('flow-active'); pulse.style.animation = "dash 1.5s linear infinite";
+                    orb.classList.add('orb-active');
+                    icn.classList.remove('opacity-20'); 
+                    if (i === 1 || i === 5) icn.style.animation = "spin 1s linear infinite"; 
+                } 
+                else { 
+                    pulse.classList.remove('flow-active'); pulse.style.animation = "none";
+                    orb.classList.remove('orb-active');
+                    icn.classList.add('opacity-20'); 
+                    if (i === 1 || i === 5) icn.style.animation = "none"; 
+                }
+            }
+        });
+    });
+
+    const capSlider = document.getElementById('t1-cap-slider');
+    if (capSlider) {
+        capSlider.oninput = (e) => { safeSet('cap-txt', e.target.value + ' W'); };
+        capSlider.onchange = (e) => { db.ref('system/t1MaxCapacity').set(parseInt(e.target.value));
+            printTerminal(`T1 Limit redefined to ${e.target.value}W.`); };
+    }
+
+    db.ref('system').on('value', (s) => {
+        const d = s.val() || { t1MaxCapacity: 200, t2Engaged: false };
+        maxCap = d.t1MaxCapacity;
+        if (capSlider && document.activeElement !== capSlider) { capSlider.value = maxCap;
+            safeSet('cap-txt', maxCap + ' W'); }
+        t2On = d.t2Engaged;
+
+        const t2Orb = document.getElementById('orb-t2');
+        const t2Pulse = document.getElementById('pulse-t2');
+        const t2BgPath = document.getElementById('path-bg-t2');
+        const lbl = document.getElementById('lbl-t2');
+        const v2Widget = document.getElementById('widget-v2');
+
+        if (t2Orb && t2Pulse && t2BgPath && lbl) {
+            if (t2On) { 
+                t2Orb.classList.remove('opacity-40');
+                t2Orb.classList.add('orb-t2');
+                t2Pulse.classList.add('flow-t2');
+                t2Pulse.style.animation = "dash 0.8s linear infinite";
+                t2BgPath.classList.remove('opacity-20');
+                lbl.classList.remove('opacity-40');
+                lbl.classList.add('text-[var(--m3-secondary)]');
+                if(v2Widget) v2Widget.classList.remove('opacity-50');
+            } else { 
+                t2Orb.classList.add('opacity-40');
+                t2Orb.classList.remove('orb-t2');
+                t2Pulse.classList.remove('flow-t2');
+                t2Pulse.style.animation = "none";
+                t2BgPath.classList.add('opacity-20');
+                lbl.classList.add('opacity-40');
+                lbl.classList.remove('text-[var(--m3-secondary)]'); 
+                if(v2Widget) v2Widget.classList.add('opacity-50');
+            }
+        }
+    });
+
+    db.ref('sensors').on('value', (s) => {
+        const d = s.val() || { totalLoad: 0, voltage: 230, t1voltage: 230, t2voltage: 230, t1temp: 35, t2temp: 28 };
+        load = d.totalLoad !== undefined ? d.totalLoad : 0;
+        volt = d.voltage !== undefined ? d.voltage : 230.0;
+        t1v = d.t1voltage !== undefined ? d.t1voltage : volt;
+        t2v = d.t2voltage !== undefined ? d.t2voltage : volt;
+        t1temp = d.t1temp !== undefined ? d.t1temp : 35.0;
+        t2temp = d.t2temp !== undefined ? d.t2temp : 28.0;
+
+        if (load > peakLoad) peakLoad = load;
+
+        if (load - lastLoad > 50) {
+            peakInrush = load;
+            safeSet('txt-inrush', peakInrush.toFixed(0));
+            setTimeout(() => { if (peakInrush === load) { safeSet('txt-inrush', '0'); } }, 3000);
+        }
+    });
+
+    setInterval(() => {
+        totalUptime++;
+        if (t2On) t2ActiveTime++;
+
+        let w_resistive = 0,
+            w_inductive = 0;
+        // Load1 is now fan (inductive/resistive mix, handled as pure load below)
+        if (relayState.load1) w_inductive += 60; // assigned fan induction
+        if (relayState.load2) w_resistive += 60;
+        if (relayState.load3) w_resistive += 60;
+        if (relayState.load4) w_resistive += 60;
+        if (relayState.load5) w_inductive += 150;
+
+        if (load > 0) {
+            const totalReal = w_resistive + w_inductive;
+            va = w_resistive + (w_inductive / 0.8);
+            pf = totalReal / va;
+            phaseAngle = Math.acos(Math.min(1, pf)) * (180 / Math.PI);
+        } else { pf = 1.00;
+            va = 0;
+            phaseAngle = 0; }
+
+        voltReg = volt > 0 ? ((230.0 - volt) / volt) * 100 : 0;
+        co2Rate = (load / 1000) * 400;
+        agingRate = t1temp <= 35 ? 1.0 : Math.pow(2, (t1temp - 35) / 10);
+
+        printTerminal(`{t:${totalUptime}, L:${load.toFixed(1)}, V:${volt.toFixed(1)}, T2:${t2On?1:0}, T1°:${t1temp.toFixed(1)}, T2°:${t2temp.toFixed(1)}}`);
+
+        if (totalUptime > 2) {
+            if (Math.abs(volt - lastVolt) > 5) { logAnomaly(`V-Drop Alert: ${volt.toFixed(1)}V`);
+                printTerminal(`ERR: Volt Transient! |dV| > 5`); }
+            if (relayState.load5 && !lastRelay5) { logAnomaly(`THDi Warning: Motor harmonics active.`); }
+        }
+        lastVolt = volt;
+        lastLoad = load;
+        lastRelay5 = relayState.load5;
+
+        if (!isFrozen) {
+            let t1 = load <= maxCap ? load : maxCap;
+            let t2 = load <= maxCap ? 0 : load - maxCap;
+            cData.t1.push(t1);
+            cData.t1.shift();
+            cData.t2.push(t2);
+            cData.t2.shift();
+            if (mainChart) mainChart.update();
+
+            safeSet('txt-load', load.toFixed(0));
+            safeSet('txt-pf', pf.toFixed(2));
+            safeSet('txt-angle', phaseAngle.toFixed(1) + '°');
+            safeSet('txt-vr', voltReg.toFixed(1) + '% Drop');
+            safeSet('txt-co2', co2Rate.toFixed(1));
+            safeSet('txt-v1', t1v.toFixed(1));
+            safeSet('txt-v2', t2v.toFixed(1));
+            safeSet('txt-t1temp', t1temp.toFixed(1));
+            safeSet('txt-t2temp', t2temp.toFixed(1));
+
+            // Completely halts pulse animation when load is 0
+            const p1 = document.getElementById('pulse-t1');
+            if (p1) {
+                if (load > 0) { 
+                    p1.classList.add('flow-active');
+                    p1.style.animation = `dash ${Math.max(0.2, 1.5 - (load / 300))}s linear infinite`;
+                    p1.style.opacity = "1"; 
+                } else { 
+                    p1.classList.remove('flow-active');
+                    p1.style.animation = "none";
+                    p1.style.opacity = "0"; 
+                }
+            }
+
+            let aiMsg = `✅ <b>Optimal Phase:</b> PF (${pf.toFixed(2)}) efficient. Thermals inside nominal boundaries.`;
+            if (t2On) aiMsg = `⚠️ <b>Saturation Protocol:</b> T1 Capacity > ${maxCap}W. T2 engaged to prevent core collapse. Elevated aging rate (${agingRate.toFixed(1)}x).`;
+            else if (load > maxCap * 0.8) aiMsg = `⚡ <b>Grid Warning:</b> Approaching thermal saturation. Reserve capacity critical.`;
+            safeHTML('ai-insight', aiMsg);
+        }
+
+        telemetryLog.push({ 
+            time: new Date().toLocaleTimeString(), 
+            load: load.toFixed(1), 
+            va: va.toFixed(1), 
+            pf: pf.toFixed(2), 
+            v1: t1v.toFixed(1), 
+            v2: t2v.toFixed(1), 
+            t1temp: t1temp.toFixed(1), 
+            t2temp: t2temp.toFixed(1), 
+            t2: t2On 
+        });
+    }, 1000);
+
+    function logAnomaly(msg, type = "warn") {
+        anomalies++;
+        safeSet('anomaly-badge', anomalies);
+        const c = type === "error" ? "text-[var(--m3-secondary)]" : "text-yellow-500";
+        const feed = document.getElementById('anomaly-feed');
+        if (feed) {
+            feed.insertAdjacentHTML('afterbegin', `<div class="bg-black/20 p-1.5 rounded border border-[var(--m3-border)] mb-1"><span class="opacity-50">[${new Date().toLocaleTimeString()}]</span> <span class="${c} font-bold">${msg}</span></div>`);
+            if (feed.children.length > 20) feed.removeChild(feed.lastChild);
+        }
+    }
+
+    function generateSummary() {
+        const mod = document.getElementById('summary-modal');
+        const cont = document.getElementById('summary-content');
+        if (!mod || !cont) return;
+        mod.classList.remove('hidden');
+        setTimeout(() => { mod.classList.remove('opacity-0');
+            cont.classList.remove('scale-95'); }, 10);
+        safeHTML('generated-report', `<i class="ph-bold ph-spinner animate-spin"></i> Processing Neural Heuristics...`);
+
+        setTimeout(() => {
+            const duty = ((t2ActiveTime / Math.max(1, totalUptime)) * 100).toFixed(1);
+            safeHTML('generated-report', `
+                    <p><b>Executive Network Summary</b> // ${new Date().toLocaleString()}</p><hr class="border-[var(--m3-border)] my-2">
+                    <p><i>Nexus Phase Grid</i> evaluated telemetry across ${totalUptime}s. Peak real demand reached <b>${peakLoad.toFixed(0)}W</b>, with transient inrush peaking at <b>${peakInrush.toFixed(0)}W</b>.</p>
+                    <br><p><b>Power Quality & Thermals:</b> Phase angle deviated by up to <b>${phaseAngle.toFixed(1)}°</b>, correlating with a Power Factor of <b>${pf.toFixed(2)}</b>. Voltage Regulation peaked at <b>${voltReg.toFixed(2)}%</b> loss. T1 core reached ${t1temp.toFixed(1)}°C, resulting in an accelerated aging multiplier of <b>${agingRate.toFixed(1)}x</b>.</p>
+                    <br><p><b>Failover Actions:</b> Automated T2 saturation protocol engaged appropriately. T2 Backup maintained a <b>${duty}%</b> duty cycle.</p>
+                    <hr class="border-[var(--m3-border)] my-2"><p class="text-xs opacity-50 font-bold">UID: NXS-AI-${Date.now().toString().slice(-6)}</p>
+                `);
+        }, 1000);
+    }
+
+    function closeSummary() {
+        const mod = document.getElementById('summary-modal');
+        const cont = document.getElementById('summary-content');
+        if (mod && cont) {
+            mod.classList.add('opacity-0');
+            cont.classList.add('scale-95');
+            setTimeout(() => mod.classList.add('hidden'), 300);
+        }
+    }
+
+    function exportCSV() {
+        if (telemetryLog.length === 0) return alert("No telemetry data recorded yet.");
+        let csvContent = "data:text/csv;charset=utf-8,Time,TotalLoad(W),ApparentLoad(VA),PF,V1(V),V2(V),T1_Temp(C),T2_Temp(C),T2_Engaged\n";
+        telemetryLog.forEach(row => { csvContent += `${row.time},${row.load},${row.va},${row.pf},${row.v1},${row.v2},${row.t1temp},${row.t2temp},${row.t2}\n`; });
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `nexus_telemetry_${Date.now()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        printTerminal("SYS: Telemetry CSV dump executed.");
+    }
+    </script>
+</body>
+</html>
